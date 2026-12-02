@@ -1,0 +1,41 @@
+name: Bug
+description: Something that doesn't work as it should. Its ID is MZ- plus this issue's number (issue 42 is MZ-42).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Once this issue is created, its ID is `MZ-` followed by the issue number (issue #42 is `MZ-42`). Use it in the fix branch, commits and PR title, as described in [CONTRIBUTING.md](https://github.com/sjavaheri/Mesmorize/blob/main/CONTRIBUTING.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Include error messages, HTTP status codes or response bodies if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The requests, inputs or clicks that trigger the bug.
+      value: |
+        1.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Backend
+        - Frontend
+        - Backend and frontend
+        - Build / CI / tooling
+    validations:
+      required: true

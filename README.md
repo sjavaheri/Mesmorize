@@ -5,6 +5,7 @@ Welcome to Mesmorize: A Mesmerizing app for Memorization! This simple applicatio
 ### Contributors ☀️
 - Shidan Javaheri
 - Zarine Ardekani
+- Claude
 - Add Your Name Here 😄
 
 ### More Information 📖

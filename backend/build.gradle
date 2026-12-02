@@ -1,50 +1,56 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.0.6'
-	id 'io.spring.dependency-management' version '1.1.0'
-    id "org.springdoc.openapi-gradle-plugin" version "1.6.0"
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'org.springdoc.openapi-gradle-plugin' version '2.1.0'
 }
 
 group = 'ca.montreal'
 version = '0.0.1-SNAPSHOT'
-sourceCompatibility = '17'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
 
 repositories {
 	mavenCentral()
 }
 
 dependencies {
-    // for spring-boot
+	// for spring-boot
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    implementation 'org.springframework.boot:spring-boot-starter-webflux:3.1.0'
+	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 
-    // for spring-doc
-     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.1.0'
+	// for spring-doc
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 
-    // for postgresql
+	// for postgresql
 	runtimeOnly 'org.postgresql:postgresql'
-}
 
+	// starts compose.yaml (local Postgres) during bootRun; not packaged in the jar
+	developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
+
+	// for testing
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
 
 tasks.named('test') {
 	useJUnitPlatform()
+	systemProperties([
+			// Random in method level
+			'junit.jupiter.testmethod.order.default': 'org.junit.jupiter.api.MethodOrderer$Random',
+			// Random in class level
+			'junit.jupiter.testclass.order.default' : 'org.junit.jupiter.api.ClassOrderer$Random',
+	])
+
+	// To print the JUnit logs in console
+	testLogging {
+		events "passed", "skipped", "failed"
+	}
 }
-
-test {
-    useJUnitPlatform()
-    systemProperties([
-            //Random in method level
-            'junit.jupiter.testmethod.order.default': 'org.junit.jupiter.api.MethodOrderer$Random',
-            // Random in class level
-            'junit.jupiter.testclass.order.default' : 'org.junit.jupiter.api.ClassOrderer$Random',
-    ])
-
-    //To print the JUnit logs in console
-    testLogging {
-        events "passed", "skipped", "failed"
-    }
-}
-
