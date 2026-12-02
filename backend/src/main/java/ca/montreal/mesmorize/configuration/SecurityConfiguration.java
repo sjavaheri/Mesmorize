@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -45,22 +46,22 @@ public class SecurityConfiguration {
         return http
                 // csrf protection is an extra security layer - prevent cross site request
                 // forgery. Adds extra complexity. For post requests, you need extra actions
-                .csrf().disable().cors().configurationSource(corsConfigurationSource()).and()
-                .authorizeHttpRequests()
-                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs/").permitAll() // Allow access to Swagger UI
-                .anyRequest().authenticated().and()
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                // by default, all endpoints are authenticated, except the Swagger UI
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs/")
+                        .permitAll()
+                        .anyRequest().authenticated())
                 // configuring your project to accept jwt tokens as a method of authentication.
                 // Jwt (Json Web Token) tokens are json objects as strings, with no spaces,
                 // base64 encoded: headers, payhold, signature
-                .oauth2ResourceServer().jwt().jwtAuthenticationConverter(new AuthenticationConverter()).and().and()
-                // by default, all endpoints are authenticated
-                // .oauth2Login().loginPage("/login")
-                // .formLogin().and() // two ways to provide authentication to users. Users have
-                // username and password - way they provide is either through a form or ( see
-                // next )
-                .httpBasic().and() // another way - in hhtp request that the backend sends, in headers there is
-                                   // "Authorization":"Basic encodeBase64(username:password)" ( encodebase64 is a
-                                   // method in javascript method that does base 64 encoding )
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new AuthenticationConverter())))
+                // another way - in the http request that the frontend sends, in headers there is
+                // "Authorization":"Basic encodeBase64(username:password)" ( encodebase64 is a
+                // method in javascript method that does base 64 encoding )
+                .httpBasic(Customizer.withDefaults())
                 .build(); // you build the object and return a securityFilterChain object
     }
 

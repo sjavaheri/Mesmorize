@@ -3,7 +3,6 @@ package ca.montreal.mesmorize.model;
 import java.util.Date;
 import java.util.Set;
 
-import org.hibernate.annotations.GenericGenerator;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -12,6 +11,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
@@ -41,8 +41,7 @@ public class Item {
     // -----------
 
     @Id
-    @GeneratedValue(generator = "uuid")
-    @GenericGenerator(name = "uuid", strategy = "uuid2")
+    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     @Column(nullable = false)
@@ -92,9 +91,8 @@ public class Item {
     @JoinTable(name = "item_theme", joinColumns = @JoinColumn(name = "item_id"), inverseJoinColumns = @JoinColumn(name = "theme_id"))
     private Set<Theme> themes;
 
-    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.REMOVE)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    @JoinColumn(name = "item_id", nullable = true)
+    // PracticeSession.item owns the item_id foreign key
+    @OneToMany(mappedBy = "item", fetch = FetchType.EAGER, cascade = CascadeType.REMOVE)
     private Set<PracticeSession> practiceSessions;
 
     @ManyToOne(fetch = FetchType.EAGER)
