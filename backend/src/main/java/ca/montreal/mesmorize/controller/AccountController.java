@@ -3,7 +3,6 @@ package ca.montreal.mesmorize.controller;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,9 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import ca.montreal.mesmorize.dto.AccountDto;
 import ca.montreal.mesmorize.exception.GlobalException;
+import ca.montreal.mesmorize.model.Account;
 import ca.montreal.mesmorize.service.AccountService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -30,34 +29,33 @@ public class AccountController {
     AccountService accountService;
 
     /**
-     * Endpoint to create an account with a User Authority. For now, Admin accounts
-     * cannot be created from the frontend
-     * 
-     * @param accountDto
-     * @return a response entity with HTTP status created and the account dto
+     * Endpoint to create an account with a User Authority. It is public, so anyone can sign up. For now, Admin
+     * accounts cannot be created from the frontend.
+     *
+     * @param accountDto the new account's username, password, first name and last name
+     * @return a response entity with HTTP status created and the account dto, without the password
+     * @throws GlobalException 400 if a field is missing or invalid, 409 if the username is taken
      * @author Apated from ECSE 428 Group Project, credit Siger Ma
      */
     @PostMapping
-    @PreAuthorize("hasAuthority('Server')")
-    @Operation(summary="Create an Account", description="Endpoint to create an account with User Authority. For now, Admin accounts cannot be created from the frontend. Leave the id field empty")
-    @ApiResponse(responseCode="200", description="Returns the account DTO with the password feild left empty")
+    @Operation(
+            summary = "Create an Account",
+            description = "Public endpoint to sign up for an account with User Authority. For now, Admin accounts "
+                    + "cannot be created from the frontend. Leave the id field empty")
+    @ApiResponse(responseCode = "201", description = "Returns the account DTO, without the password")
+    @ApiResponse(responseCode = "400", description = "A field is missing or invalid")
+    @ApiResponse(responseCode = "409", description = "An account with this username already exists")
     public ResponseEntity<AccountDto> createAccount(@RequestBody AccountDto accountDto) {
-        // Unpack the DTO
         if (accountDto == null) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "The account dto is null");
         }
 
-        // unpack DTO
-        String username = accountDto.getUsername();
-        String password = accountDto.getPassword();
-        String firstname = accountDto.getFirstname();
-        String lastname = accountDto.getLastname();
+        Account account = accountService.createAccount(
+                accountDto.getFirstname(),
+                accountDto.getLastname(),
+                accountDto.getUsername(),
+                accountDto.getPassword());
 
-        // create account
-        AccountDto newAccountDto = new AccountDto(accountService.createAccount(firstname, lastname, username, password));
-
-        return new ResponseEntity<AccountDto>(newAccountDto, HttpStatus.CREATED);
-
+        return new ResponseEntity<AccountDto>(new AccountDto(account), HttpStatus.CREATED);
     }
-
 }

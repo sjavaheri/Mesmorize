@@ -95,8 +95,9 @@ public class Item {
     @OneToMany(mappedBy = "item", fetch = FetchType.EAGER, cascade = CascadeType.REMOVE)
     private Set<PracticeSession> practiceSessions;
 
+    // Sources are shared between users, so deleting one unlinks it from items instead of deleting them
     @ManyToOne(fetch = FetchType.EAGER)
-    @OnDelete(action = OnDeleteAction.CASCADE)
+    @OnDelete(action = OnDeleteAction.SET_NULL)
     @JoinColumn(name = "source_id", nullable = true)
     private Source source;
 

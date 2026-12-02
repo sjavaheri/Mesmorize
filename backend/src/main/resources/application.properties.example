@@ -13,6 +13,25 @@ spring.datasource.password=password
 spring.docker.compose.enabled=true
 spring.docker.compose.lifecycle-management=start-only
 
+# Profiles: "dev" seeds a local account (dev@local.com) with the password below.
+# Remove the dev profile and the dev password outside local development.
+spring.profiles.active=dev
+mesmorize.dev-account.password=Password01
+
+# The system account (server@local.com) owns the default themes. Leave its password
+# empty and a random one is set at every startup, so nobody can log in as it.
+# Or set the MESMORIZE_SYSTEM_ACCOUNT_PASSWORD environment variable.
+mesmorize.system-account.password=
+
+# RSA keys that sign login tokens. Without them a new key pair is generated at every
+# startup, which logs everyone out on restart. Fine for local development; in other
+# environments set MESMORIZE_JWT_PUBLIC_KEY and MESMORIZE_JWT_PRIVATE_KEY to the PEM
+# keys, or to their locations (file:/path/to/private.pem). To make a key pair:
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
+#   openssl pkey -in jwt-private.pem -pubout -out jwt-public.pem
+# mesmorize.jwt.public-key=file:/path/to/jwt-public.pem
+# mesmorize.jwt.private-key=file:/path/to/jwt-private.pem
+
 # Debugging Stats
 logging.level.org.springframework=DEBUG
 

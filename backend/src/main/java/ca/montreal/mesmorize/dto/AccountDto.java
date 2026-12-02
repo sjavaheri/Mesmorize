@@ -2,6 +2,8 @@ package ca.montreal.mesmorize.dto;
 
 import org.springframework.http.HttpStatus;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import ca.montreal.mesmorize.exception.GlobalException;
 import ca.montreal.mesmorize.model.Account;
 
@@ -14,6 +16,8 @@ public class AccountDto {
 
     private String id;
     private String username;
+    // accepted in requests, never written to responses
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     private String firstname;
     private String lastname;

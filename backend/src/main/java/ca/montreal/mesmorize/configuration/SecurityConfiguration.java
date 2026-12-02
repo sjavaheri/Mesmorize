@@ -1,12 +1,18 @@
 package ca.montreal.mesmorize.configuration;
 
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.util.Arrays;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -28,13 +34,15 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 
-@EnableMethodSecurity(prePostEnabled = false)
+@EnableMethodSecurity
 @Configuration
 
 /**
  * Configuration for all Spring Security Setttings
  */
 public class SecurityConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
 
     /**
      * Configures the filters between ther server layer and the controller
@@ -48,11 +56,14 @@ public class SecurityConfiguration {
                 // forgery. Adds extra complexity. For post requests, you need extra actions
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                // by default, all endpoints are authenticated, except the Swagger UI
+                // by default, all endpoints are authenticated, except the Swagger UI and signup
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs/")
                         .permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.POST, "/api/account")
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
                 // configuring your project to accept jwt tokens as a method of authentication.
                 // Jwt (Json Web Token) tokens are json objects as strings, with no spaces,
                 // base64 encoded: headers, payhold, signature
@@ -76,38 +87,51 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Creating the two keys to use in encoder and decoder methods
-     * 
+     * The RSA key pair that signs and validates JWTs. Set {@code mesmorize.jwt.public-key} and
+     * {@code mesmorize.jwt.private-key} (or the {@code MESMORIZE_JWT_PUBLIC_KEY} and {@code MESMORIZE_JWT_PRIVATE_KEY}
+     * environment variables) to the PEM keys, or to their locations ({@code file:/path/private.pem}). The private key
+     * must be PKCS#8 ({@code -----BEGIN PRIVATE KEY-----}).
+     *
+     * <p>If neither is set, a new key pair is generated at startup. That is fine for local development, but every
+     * restart then invalidates every issued token.
+     *
+     * @param publicKey the configured public key, or null
+     * @param privateKey the configured private key, or null
      * @return the public and private keys
-     * 
+     * @throws IllegalStateException if only one of the two keys is set
      */
     @Bean
-    JWTKey rsaKeys() throws Exception {
+    JWTKey rsaKeys(
+            @Value("${mesmorize.jwt.public-key:#{null}}") RSAPublicKey publicKey,
+            @Value("${mesmorize.jwt.private-key:#{null}}") RSAPrivateKey privateKey)
+            throws NoSuchAlgorithmException {
+        if (publicKey != null && privateKey != null) {
+            return new JWTKey(privateKey, publicKey);
+        }
+        if (publicKey != null || privateKey != null) {
+            throw new IllegalStateException(
+                    "Set both mesmorize.jwt.public-key and mesmorize.jwt.private-key, or neither");
+        }
 
-        // generate an RSA key pair with a key generator object
+        log.warn("No JWT keys are configured (mesmorize.jwt.public-key and mesmorize.jwt.private-key), so a new key"
+                + " pair was generated. Tokens will stop working when the application restarts.");
         KeyPairGenerator keyGenerator = KeyPairGenerator.getInstance("RSA");
         keyGenerator.initialize(2048);
-        var keyPair = keyGenerator.generateKeyPair();
-
-        // the private key ( used to sign tokens )
-        RSAPrivateKey rsaPrivateKey = (RSAPrivateKey) keyPair.getPrivate();
-
-        // validate a token - used to exchange authentication permissions
-        RSAPublicKey rsaPublicKey = (RSAPublicKey) keyPair.getPublic();
-
-        return new JWTKey(rsaPrivateKey, rsaPublicKey);
+        KeyPair keyPair = keyGenerator.generateKeyPair();
+        return new JWTKey((RSAPrivateKey) keyPair.getPrivate(), (RSAPublicKey) keyPair.getPublic());
     }
 
     /**
-     * Takes json objects and converts it to JWT token format - with a signature and
-     * base64 encoding
-     * 
+     * Takes json objects and converts it to JWT token format - with a signature and base64 encoding
+     *
+     * @param keys the key pair that signs the tokens
      * @return a NimbusJWT Encoder object
-     * @throws Exception
      */
     @Bean
-    JwtEncoder jwtEncoder() throws Exception {
-        JWK jwk = new RSAKey.Builder(rsaKeys().getPublicKey()).privateKey(rsaKeys().getPrivateKey()).build();
+    JwtEncoder jwtEncoder(JWTKey keys) {
+        JWK jwk = new RSAKey.Builder(keys.getPublicKey())
+                .privateKey(keys.getPrivateKey())
+                .build();
         JWKSource<SecurityContext> jwks = new ImmutableJWKSet<>(new JWKSet(jwk));
         return new NimbusJwtEncoder(jwks);
     }
@@ -116,12 +140,12 @@ public class SecurityConfiguration {
      * Takes in public key, and uses it to decode the JWT. Decoded from base64 to
      * ascii so that it can be validated
      * 
+     * @param keys the key pair whose public key validates the tokens
      * @return a Nimbus JWT Decoder object
-     * @throws Exception
      */
     @Bean
-    JwtDecoder jwtDecoder() throws Exception {
-        return NimbusJwtDecoder.withPublicKey(rsaKeys().getPublicKey()).build();
+    JwtDecoder jwtDecoder(JWTKey keys) {
+        return NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
     }
 
 

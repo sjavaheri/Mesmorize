@@ -16,6 +16,9 @@ import jakarta.persistence.Id;
 @Entity
 public class Account {
 
+    /** Username of the system account. Themes it owns are default themes, visible to every user. */
+    public static final String SYSTEM_USERNAME = "server@local.com";
+
     // -----------
     // Attributes
     // -----------

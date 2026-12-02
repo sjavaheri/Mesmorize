@@ -40,7 +40,11 @@ public class SimpleController {
     @PostMapping({"api/theme"})
     @Operation(summary="Create a Theme", description="Endpoint to create a Theme that belongs to a user's account")
     @Parameter(name="name", description="The name of the theme that is being created ", required=true)
-    @ApiResponse(responseCode="200", description="Returns a string confirming that the theme was created")
+    @ApiResponse(responseCode = "201", description = "Returns a string confirming that the theme was created")
+    @ApiResponse(responseCode = "400", description = "The name is blank")
+    @ApiResponse(
+            responseCode = "409",
+            description = "The user or the default themes already have a theme with this name")
     public ResponseEntity<String> createTheme(@RequestParam String name) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String username = authentication.getName();
@@ -59,8 +63,10 @@ public class SimpleController {
     @GetMapping({"api/theme"})
     @Operation(summary="Get Themes", description="Endpoint to search for both default and custom themes")
     @Parameter(name="name", description="The name of the theme that is being searched for ", required=false)
-    @ApiResponse(responseCode="200", description="Retunrs an array list of theme DTOs that match the search criteria")
-    public ResponseEntity<ArrayList<ThemeDto>> getThemes(@RequestParam String name) {
+    @ApiResponse(
+            responseCode = "200",
+            description = "Returns a list of theme DTOs that match the search criteria, which is empty if none match")
+    public ResponseEntity<ArrayList<ThemeDto>> getThemes(@RequestParam(required = false) String name) {
         // get username
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String username = authentication.getName();

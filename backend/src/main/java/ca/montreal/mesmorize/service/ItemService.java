@@ -17,7 +17,9 @@ import ca.montreal.mesmorize.dao.AccountRepository;
 import ca.montreal.mesmorize.dao.ItemRepository;
 import ca.montreal.mesmorize.dao.SourceRepository;
 import ca.montreal.mesmorize.dao.ThemeRepository;
+import ca.montreal.mesmorize.dto.SourceDto;
 import ca.montreal.mesmorize.exception.GlobalException;
+import ca.montreal.mesmorize.model.Account;
 import ca.montreal.mesmorize.model.Item;
 import ca.montreal.mesmorize.model.Source;
 import ca.montreal.mesmorize.model.Theme;
@@ -46,81 +48,111 @@ public class ItemService {
     @Autowired
     private AccountRepository accountRepository;
 
+    /** Languages an item can be in */
+    public static final Set<String> SUPPORTED_LANGUAGES = Set.of("English", "French", "Other");
+
     /**
      * Method to create an item
-     * 
-     * @param name
+     *
+     * @param name the item's name, unique among the user's items, at most 100 characters
      * @param words
      * @param itemType
      * @param favorite
      * @param learnt
-     * @param themeIds
-     * @param language
-     * @param chords
-     * @param source
-     * @param username
+     * @param themeIds optional ids of themes, each one the user's own or a default theme
+     * @param language one of {@link #SUPPORTED_LANGUAGES}
+     * @param chords at most 100 characters
+     * @param source optional. An existing source with the same title is reused, otherwise a new one is created
+     * @param username the logged in user
      * @return an {@link Item} object
+     * @throws GlobalException 400 if a field is missing or invalid, 404 if a theme doesn't exist or belongs to another
+     *     user, 409 if the user already has an item with this name
      * @author Shidan Javaheri
      */
     @Transactional
-    public Item createItem(String name, String words, ItemType itemType, boolean favorite,
-            boolean learnt, Set<String> themeIds, String language, String chords, Source source, String username) {
+    public Item createItem(
+            String name,
+            String words,
+            ItemType itemType,
+            boolean favorite,
+            boolean learnt,
+            Set<String> themeIds,
+            String language,
+            String chords,
+            SourceDto source,
+            String username) {
 
-        // make sure account doesn't already have another item of same name
-        if (itemRepository.findItemByNameAndAccountUsername(name, username) != null) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "An Item with this name already exists");
+        // validate the input before touching the database
+        if (name == null || words == null || itemType == null || username == null || language == null
+                || chords == null) {
+            throw new GlobalException(HttpStatus.BAD_REQUEST, "One or more input fields are null");
         }
-
-        // check if the source exists, if not create a new one
-        if (source != null) {
-            if (sourceRepository.findSourceByTitle(source.getTitle()) == null) {
-                sourceRepository.save(source);
-            }
-        }
-
-        // make sure item name is not more than 100 characters
-        if (name == null) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "Item name cannot be null");
+        if (name.isBlank()) {
+            throw new GlobalException(HttpStatus.BAD_REQUEST, "Item name cannot be blank");
         }
         if (name.length() > 100) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "Item name cannot be more than 100 characters");
         }
-        
-        // make sure item language is not more than 100 characters
-        if (language.length() > 100) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "Item language cannot be more than 100 characters");
+        if (!SUPPORTED_LANGUAGES.contains(language)) {
+            throw new GlobalException(
+                    HttpStatus.BAD_REQUEST, "Currently, the only supported languages are English, French and Other");
         }
-        if (!language.equals("English") && !language.equals("French") && !language.equals("Other")) { 
-            throw new GlobalException(null, "Currently, the only supported languages are English, French and Other"); 
-        }
-        // make sure item chords are not more than 100 characters
         if (chords.length() > 100) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "Item chords cannot be more than 100 characters");
         }
-
-        // make sure no input feild is null
-        if (name == null || words == null || itemType == null || username == null || language == null || chords == null) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "One or more input fields are null");
+        if (source != null && (source.title() == null || source.title().isBlank())) {
+            throw new GlobalException(HttpStatus.BAD_REQUEST, "A source needs a title");
         }
 
-        // get themes
-        Set<Theme> themesList = new HashSet<Theme>();
+        // make sure account doesn't already have another item of same name
+        if (itemRepository.findItemByNameAndAccountUsername(name, username) != null) {
+            throw new GlobalException(HttpStatus.CONFLICT, "An Item with this name already exists");
+        }
+
+        // get themes: only the user's own themes and the default themes can be used
+        Set<Theme> themes = new HashSet<Theme>();
         if (themeIds != null) {
             for (String themeId : themeIds) {
                 Theme theme = themeRepository.findThemeById(themeId);
-                if (theme == null) {
-                    throw new GlobalException(HttpStatus.BAD_REQUEST, "Theme with id " + themeId + " does not exist");
+                if (theme == null || !isVisibleTo(theme, username)) {
+                    throw new GlobalException(HttpStatus.NOT_FOUND, "Theme with id " + themeId + " does not exist");
                 }
-                themesList.add(theme);
+                themes.add(theme);
             }
         }
 
-        // create and save item
-        Item newItem = databaseUtil.createAndSaveItem(name, words, itemType, favorite, learnt,
-                accountRepository.findAccountByUsername(username), themesList, null,language, chords, 0, source);
+        // reuse the saved source with this title, or create one
+        Source itemSource = null;
+        if (source != null) {
+            itemSource = sourceRepository.findSourceByTitle(source.title());
+            if (itemSource == null) {
+                if (source.description() == null || source.author() == null) {
+                    throw new GlobalException(
+                            HttpStatus.BAD_REQUEST, "A new source needs a title, a description and an author");
+                }
+                itemSource = databaseUtil.createAndSaveSource(source.title(), source.description(), source.author());
+            }
+        }
 
-        return newItem;
+        return databaseUtil.createAndSaveItem(
+                name,
+                words,
+                itemType,
+                favorite,
+                learnt,
+                accountRepository.findAccountByUsername(username),
+                themes,
+                null,
+                language,
+                chords,
+                0,
+                itemSource);
+    }
 
+    /** A theme is visible to a user if they own it or it is a default theme. */
+    private static boolean isVisibleTo(Theme theme, String username) {
+        String owner = theme.getAccount().getUsername();
+        return owner.equals(username) || owner.equals(Account.SYSTEM_USERNAME);
     }
 
     /**
@@ -134,8 +166,8 @@ public class ItemService {
      * @param favorite
      * @param language
      * @param username
-     * @return an array list with {@link Item} objects
-     * @author Shidan Javaheri 
+     * @return an array list with {@link Item} objects, least recently revised first. Empty if none match
+     * @author Shidan Javaheri
      */
     @Transactional
     public ArrayList<Item> filterItems(String name, ItemType itemType, String themeName, String words, Boolean favorite, String language, 
@@ -159,7 +191,6 @@ public class ItemService {
             } else {
                 if (words == null) {
                     items = itemRepository.findItemByAccountUsername(username);
-                    System.out.println("items: " + username + " " + items.size());
                 } else {
                     items = itemRepository.findItemByAccountUsernameAndWordsContainingIgnoreCase(username, words);
                 }
@@ -192,10 +223,8 @@ public class ItemService {
         if (themeName != null) {
             ArrayList<Item> filteredItems = new ArrayList<Item>();
             for (Item item : items) {
-                for (Theme theme : item.getThemes()) {
-                    if (theme.getName().equalsIgnoreCase(themeName)) {
-                        filteredItems.add(item);
-                    }
+                if (hasTheme(item, themeName)) {
+                    filteredItems.add(item);
                 }
             }
             items = filteredItems;
@@ -223,12 +252,7 @@ public class ItemService {
             items = filteredItems;
         }
 
-        // check to make sure Items matched criteria
-        if (items.size() <= 0) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "No items match the given criteria");
-        }
-
-        // sort items by oldest revisited time (last item in the list is the oldest)
+        // sort items by oldest revisited time (first item in the list is the oldest)
         Collections.sort(items, new Comparator<Item>() {
             @Override
             public int compare(Item item1, Item item2) {
@@ -252,7 +276,8 @@ public class ItemService {
      * @param favorite
      * @param language
      * @return an {@link Item} object
-     * @author Shidan Javaheri 
+     * @throws GlobalException 404 if no items match the filters
+     * @author Shidan Javaheri
      */
     @Transactional
     public Item recommendItem(String username, String themeName, ItemType itemType, Boolean favorite, String language) {
@@ -264,10 +289,8 @@ public class ItemService {
         // recommend by theme
         if (themeName != null) {
             for (Item item : items) {
-                for (Theme theme : item.getThemes()) {
-                    if (theme.getName().equalsIgnoreCase(themeName)) {
-                        filteredItems.add(item);
-                    }
+                if (hasTheme(item, themeName)) {
+                    filteredItems.add(item);
                 }
             }
         } else { 
@@ -338,8 +361,8 @@ public class ItemService {
         }
 
         // check to make sure Items matched criteria
-        if (filteredItems.size() <= 0) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "No items match the given criteria");
+        if (filteredItems.isEmpty()) {
+            throw new GlobalException(HttpStatus.NOT_FOUND, "No items match the given criteria");
         }
         // add the items to the pool
         for (int i = 0; i < poolSize; i++) {
@@ -348,28 +371,44 @@ public class ItemService {
         // randomize the items in the pool
         Collections.shuffle(oldItems, new SecureRandom());
 
-        Item selectedItem = oldItems.get(poolSize - 1);
-
-        itemRepository.save(selectedItem);
-        return selectedItem;
+        return oldItems.get(poolSize - 1);
     }
 
+    /** Whether one of the item's themes has this name, ignoring case. */
+    private static boolean hasTheme(Item item, String themeName) {
+        if (item.getThemes() == null) {
+            return false;
+        }
+        for (Theme theme : item.getThemes()) {
+            if (theme.getName().equalsIgnoreCase(themeName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Record that a user practiced one of their items
+     *
+     * @param itemId the id of the item
+     * @param username the logged in user
+     * @return the updated {@link Item}
+     * @throws GlobalException 404 if the item doesn't exist or belongs to another user
+     * @author Shidan Javaheri
+     */
     @Transactional
-    public Item practiceItem(String itemId, String username) { 
-        // retrive and perform checks on item
+    public Item practiceItem(String itemId, String username) {
+        // another user's item is reported as missing, so its id reveals nothing
         Item item = itemRepository.findById(itemId).orElse(null);
-        if (item == null) { 
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "The requested Item does not exist");
+        if (item == null || !item.getAccount().getUsername().equals(username)) {
+            throw new GlobalException(HttpStatus.NOT_FOUND, "The requested Item does not exist");
         }
-        if (!username.equals(item.getAccount().getUsername())) { 
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "You do not have permissions to access this Item");
-        }
-        
-        //update characteristics to show it has been practiced
+
+        // update characteristics to show it has been practiced
         item.setSecretTimesPracticed(item.getSecretTimesPracticed() + 1);
-        item.setDateLastRevised(Date.from(Instant.now())); 
+        item.setDateLastRevised(Date.from(Instant.now()));
         itemRepository.save(item);
-        return item; 
+        return item;
     }
 
 }

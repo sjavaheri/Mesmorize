@@ -2,6 +2,7 @@ package ca.montreal.mesmorize.dao;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -34,6 +35,9 @@ public class ItemRepositoryTests {
 
     @Autowired
     ItemRepository itemRepository;
+
+    @Autowired
+    SourceRepository sourceRepository;
 
     /**
      * Method to clear the database before all tests
@@ -127,6 +131,22 @@ public class ItemRepositoryTests {
 
     }
 
+
+    /**
+     * Sources are shared by every user's items, so deleting one must not delete the items that cite it
+     */
+    @Test
+    public void deletingASourceKeepsItsItems() {
+        Account account = databaseUtil.createAndSaveAccount("Mo", "Salah", "mo.salah@gmail.com", "password");
+        Source source = databaseUtil.createAndSaveSource("Book 1", "Arising To Serve", "Ruhi Institute");
+        Item item = databaseUtil.createAndSaveItem(
+                "Quote", "Some words", ItemType.Quote, false, false, account, new HashSet<>(), null, "English", "", 0,
+                source);
+
+        sourceRepository.deleteById(source.getId());
+
+        Item loadedItem = itemRepository.findById(item.getId()).orElse(null);
+        assertNotNull(loadedItem);
+        assertNull(loadedItem.getSource());
+    }
 }
-
-

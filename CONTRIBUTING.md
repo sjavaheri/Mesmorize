@@ -69,7 +69,7 @@ PRs are squash-merged, so the title becomes the commit message on `main`. Write 
 
 ### Description
 
-The PR template asks what changed and why. Keep its `Closes #42` line pointing at your issue, so merging the PR closes the issue. Delete the line for `MZ-0` work.
+The PR template asks what changed and why. Keep its `Closes #XX` line pointing at your issue, so merging the PR closes the issue. Delete the line for `MZ-0` work.
 
 ### Before you open one
 

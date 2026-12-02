@@ -5,7 +5,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import ca.montreal.mesmorize.dao.AccountRepository;
@@ -26,9 +25,6 @@ public class AccountService implements UserDetailsService {
 
     @Autowired
     DatabaseUtil databaseUtil;
-
-    @Autowired
-    PasswordEncoder passwordEncoder;
 
     /**
      * Shows spring how to find the accounts in the database, so it verify the
@@ -52,25 +48,19 @@ public class AccountService implements UserDetailsService {
     }
 
     /**
-     * Method to save an account. The username and password must both be valid
-     * 
+     * Method to save an account with the User authority. The username and password must both be valid.
+     *
      * @param firstname
      * @param lastname
-     * @param username  - must be unique and a valid email address
-     * @param password  - must be at least 8 characters long and contain at least
-     *                  one number, one lowercase character and one uppercase
-     *                  character
+     * @param username - must be unique and a valid email address
+     * @param password - the raw password: must be at least 8 characters long and contain at least one number, one
+     *     lowercase character and one uppercase character. It is encoded once, by {@link DatabaseUtil}
      * @return the account
+     * @throws GlobalException 400 if a field is missing or invalid, 409 if the username is taken
      * @author Code adapted from ECSE 428 group project, written by Siger Ma
      */
     @Transactional
     public Account createAccount(String firstname, String lastname, String username, String password) {
-
-        // make sure no other account exists
-        Account account = accountRepository.findAccountByUsername(username);
-        if (account != null) {
-            throw new GlobalException(HttpStatus.BAD_REQUEST, "An account with this username already exists");
-        }
 
         // Error validation
         if (username == null || username.isEmpty()) {
@@ -79,8 +69,7 @@ public class AccountService implements UserDetailsService {
         }
         if (firstname == null || firstname.isEmpty()) {
             throw new GlobalException(
-                    HttpStatus.BAD_REQUEST,
-                    "Please enter a valid first name. First name cannot be left empty");
+                    HttpStatus.BAD_REQUEST, "Please enter a valid first name. First name cannot be left empty");
         }
         if (lastname == null || lastname.isEmpty()) {
             throw new GlobalException(
@@ -92,8 +81,7 @@ public class AccountService implements UserDetailsService {
         }
         if (!username.matches("^[a-zA-Z0-9._%-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,4}$")) {
             throw new GlobalException(
-                    HttpStatus.BAD_REQUEST,
-                    "Please enter a valid username. The username you entered is not valid");
+                    HttpStatus.BAD_REQUEST, "Please enter a valid username. The username you entered is not valid");
         }
         if (password.length() < 8
                 || !password.matches(".*[0-9].*")
@@ -101,14 +89,16 @@ public class AccountService implements UserDetailsService {
                 || !password.matches(".*[a-z].*")) {
             throw new GlobalException(
                     HttpStatus.BAD_REQUEST,
-                    "Please enter a valid password. Passwords must be at least 8 characters long and contain at least one number, one lowercase character and one uppercase character");
-
+                    "Please enter a valid password. Passwords must be at least 8 characters long and contain at least"
+                            + " one number, one lowercase character and one uppercase character");
         }
 
-        // now that validation checks have passed, create and save the account
-        Account newAccount = databaseUtil.createAndSaveAccount(firstname, lastname, username, passwordEncoder.encode(password));
-        return newAccount;
+        // make sure no other account exists
+        if (accountRepository.findAccountByUsername(username) != null) {
+            throw new GlobalException(HttpStatus.CONFLICT, "An account with this username already exists");
+        }
 
+        // DatabaseUtil encodes the password, so pass it the raw one
+        return databaseUtil.createAndSaveAccount(firstname, lastname, username, password);
     }
-
 }

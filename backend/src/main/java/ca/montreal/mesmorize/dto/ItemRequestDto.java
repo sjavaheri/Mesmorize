@@ -2,7 +2,6 @@ package ca.montreal.mesmorize.dto;
 
 import java.util.Set;
 
-import ca.montreal.mesmorize.model.Source;
 import ca.montreal.mesmorize.model.Item.ItemType;
 
 /**
@@ -13,10 +12,11 @@ public class ItemRequestDto {
     private String name;
     private String words;
     private ItemType itemType;
-    private boolean favorite;
-    private boolean learnt;
+    // optional in requests: a missing value means false
+    private Boolean favorite;
+    private Boolean learnt;
     private Set<String> themeIds;
-    private Source source;
+    private SourceDto source;
     private String language;
     private String chords;
 
@@ -40,8 +40,8 @@ public class ItemRequestDto {
      * @param language
      * @param chords
      */
-    public ItemRequestDto(String name, String words, ItemType itemType, boolean favorite, boolean learnt,
-            Set<String> themeIds, Source source, String language, String chords) {
+    public ItemRequestDto(String name, String words, ItemType itemType, Boolean favorite, Boolean learnt,
+            Set<String> themeIds, SourceDto source, String language, String chords) {
         this.name = name;
         this.words = words;
         this.itemType = itemType;
@@ -78,18 +78,18 @@ public class ItemRequestDto {
     }
 
     public boolean isFavorite() {
-        return favorite;
+        return Boolean.TRUE.equals(favorite);
     }
 
-    public void setFavorite(boolean favorite) {
+    public void setFavorite(Boolean favorite) {
         this.favorite = favorite;
     }
 
     public boolean isLearnt() {
-        return learnt;
+        return Boolean.TRUE.equals(learnt);
     }
 
-    public void setLearnt(boolean learnt) {
+    public void setLearnt(Boolean learnt) {
         this.learnt = learnt;
     }
 
@@ -101,11 +101,11 @@ public class ItemRequestDto {
         this.themeIds = themeIds;
     }
 
-    public Source getSource() {
+    public SourceDto getSource() {
         return source;
     }
 
-    public void setSource(Source source) {
+    public void setSource(SourceDto source) {
         this.source = source;
     }
 

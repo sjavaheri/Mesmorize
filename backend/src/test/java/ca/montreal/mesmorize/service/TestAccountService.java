@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +16,6 @@ import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import ca.montreal.mesmorize.configuration.Authority;
 import ca.montreal.mesmorize.dao.AccountRepository;
@@ -34,9 +34,6 @@ public class TestAccountService {
 
     @Mock
     private AccountRepository accountRepository;
-
-    @Mock
-    private PasswordEncoder passwordEncoder;
 
     @Mock
     private DatabaseUtil databaseUtil;
@@ -67,7 +64,6 @@ public class TestAccountService {
     public void createValidAccount(){
         // setup mocks
         when(accountRepository.findAccountByUsername("test1@gmail.com")).thenAnswer((InvocationOnMock invocation) -> null); 
-        when(passwordEncoder.encode(any(String.class))).thenAnswer((InvocationOnMock invocation) -> "encodedPassword1");
         when(databaseUtil.createAndSaveAccount(any(String.class), any(String.class), any(String.class), any(String.class))).thenAnswer((InvocationOnMock invocation) -> this.validAccount);
 
         // call the service method 
@@ -78,7 +74,8 @@ public class TestAccountService {
         assertEquals(account.getAuthorities().contains(Authority.User), this.validAccount.getAuthorities().contains(Authority.User));
 
         // verify the repository calls
-        verify(databaseUtil,times(1)).createAndSaveAccount(any(String.class), any(String.class), any(String.class), any(String.class));
+        // the raw password goes to DatabaseUtil, which encodes it once
+        verify(databaseUtil, times(1)).createAndSaveAccount("Test1", "Lastname", "test1@gmail.com", "a Cool password1");
         verify(accountRepository,times(1)).findAccountByUsername("test1@gmail.com");
 
     }
@@ -91,9 +88,6 @@ public class TestAccountService {
     @Test
     public void createAccountInvalidPassword(){
 
-        // setup mocks
-        when(accountRepository.findAccountByUsername("test1@gmail.com")).thenAnswer((InvocationOnMock invocation) -> null); 
-       
         GlobalException exception = assertThrows(GlobalException.class, () ->
         accountService.createAccount("Test1", "Lastname", "test1@gmail.com", "a lame password"));
 
@@ -101,8 +95,8 @@ public class TestAccountService {
         assertEquals(exception.getStatus(), HttpStatus.BAD_REQUEST);
         assertEquals(exception.getMessage(), "Please enter a valid password. Passwords must be at least 8 characters long and contain at least one number, one lowercase character and one uppercase character");
 
-        // verify the repository calls
-        verify(accountRepository,times(1)).findAccountByUsername("test1@gmail.com");
+        // validation fails before the repository is used
+        verifyNoInteractions(accountRepository, databaseUtil);
     }
 
     /**
@@ -120,7 +114,7 @@ public class TestAccountService {
         accountService.createAccount("Test1", "Lastname", "test1@gmail.com", "a Cool password1"));
 
         // assertions
-        assertEquals(exception.getStatus(), HttpStatus.BAD_REQUEST);
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         assertEquals(exception.getMessage(), "An account with this username already exists");
   
     }

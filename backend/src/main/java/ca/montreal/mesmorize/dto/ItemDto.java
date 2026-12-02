@@ -6,7 +6,6 @@ import java.util.Set;
 
 import ca.montreal.mesmorize.model.Item;
 import ca.montreal.mesmorize.model.PracticeSession;
-import ca.montreal.mesmorize.model.Source;
 import ca.montreal.mesmorize.model.Theme;
 import ca.montreal.mesmorize.model.Item.ItemType;
 
@@ -30,7 +29,7 @@ public class ItemDto {
     private String language;
     private String chords;
     private Integer secretTimesPracticed;
-    private Source source;
+    private SourceDto source;
 
 
 
@@ -61,8 +60,22 @@ public class ItemDto {
      * @param source
      * @author Shidan Javaheri 
      */
-    public ItemDto(String id, String name, String words, Date dateCreated, Date dateLastRevised, ItemType itemType, boolean favorite, boolean learnt,
-            String username, Set<String> themeIds, Set<String> practiceSessionIds, String language, String chords, Integer secretTimesPracticed, Source source) {
+    public ItemDto(
+            String id,
+            String name,
+            String words,
+            Date dateCreated,
+            Date dateLastRevised,
+            ItemType itemType,
+            boolean favorite,
+            boolean learnt,
+            String username,
+            Set<String> themeIds,
+            Set<String> practiceSessionIds,
+            String language,
+            String chords,
+            Integer secretTimesPracticed,
+            SourceDto source) {
         
         this.id = id; 
         this.name = name;
@@ -106,14 +119,16 @@ public class ItemDto {
                 this.themeIds.add(theme.getId());
             }
         }
-        if ( item.getPracticeSessions() != null) {
+        this.practiceSessionIds = new HashSet<String>();
+        if (item.getPracticeSessions() != null) {
             for (PracticeSession practiceSession : item.getPracticeSessions()) {
                 this.practiceSessionIds.add(practiceSession.getId());
             }
         }
         this.language = item.getLanguage();
-        this.source = item.getSource();
+        this.source = SourceDto.from(item.getSource());
         this.chords = item.getChords();
+        this.secretTimesPracticed = item.getSecretTimesPracticed();
         
     }
 
@@ -189,11 +204,11 @@ public class ItemDto {
         this.practiceSessionIds = practiceSessionIds;
     }
 
-    public Source getSource() {
+    public SourceDto getSource() {
         return source;
     }
 
-    public void setSource(Source source) {
+    public void setSource(SourceDto source) {
         this.source = source;
     }
 

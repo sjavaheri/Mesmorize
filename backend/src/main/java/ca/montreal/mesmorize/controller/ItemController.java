@@ -1,14 +1,12 @@
 package ca.montreal.mesmorize.controller;
 
 import java.util.ArrayList;
-import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,8 +19,6 @@ import ca.montreal.mesmorize.dto.ItemDto;
 import ca.montreal.mesmorize.dto.ItemRequestDto;
 import ca.montreal.mesmorize.exception.GlobalException;
 import ca.montreal.mesmorize.model.Item;
-import ca.montreal.mesmorize.model.Source;
-import ca.montreal.mesmorize.model.Item.ItemType;
 import ca.montreal.mesmorize.service.ItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -41,115 +37,133 @@ public class ItemController {
     ItemService itemService;
 
     /**
-     * Endpoint to create an item
-     * 
-     * @param itemRequestDto
+     * Endpoint to create an item for the logged in user
+     *
+     * @param itemRequestDto the item's fields. Themes are given by id and must be the user's own or default themes. An
+     *     existing source is matched by its title, otherwise a new one is created
      * @return a response entity with HTTP status created and the item dto
+     * @throws GlobalException 400 if a field is missing or invalid, 404 if a theme doesn't exist or belongs to another
+     *     user, 409 if the user already has an item with this name
      * @author Shidan Javaheri
      */
     @PostMapping
     @PreAuthorize("hasAuthority('User')")
     @Operation(summary = "Create an Item to Memorize", description = "Endpoint to create an Item to Memorize")
     @ApiResponse(responseCode = "201", description = "Returns the Item Dto")
+    @ApiResponse(responseCode = "400", description = "A field is missing or invalid")
+    @ApiResponse(responseCode = "404", description = "A theme doesn't exist or belongs to another user")
+    @ApiResponse(responseCode = "409", description = "The user already has an item with this name")
     public ResponseEntity<ItemDto> createItem(@RequestBody ItemRequestDto itemRequestDto) {
-        // Unpack the DTO
         if (itemRequestDto == null) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "The item dto is null");
         }
 
-        // unpack the DTO wiht these attributes
-        String name = itemRequestDto.getName();
-        String words = itemRequestDto.getWords();
-        ItemType itemType = itemRequestDto.getItemType();
-        boolean favorite = itemRequestDto.isFavorite();
-        boolean learnt = itemRequestDto.isLearnt();
-        Set<String> themeIds = itemRequestDto.getThemeIds();
-        Source source = itemRequestDto.getSource();
-        String language = itemRequestDto.getLanguage();
-        String chords = itemRequestDto.getChords();
-
         // get the username of the logged in user
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
 
-        // create item
-        ItemDto newItemDto = new ItemDto(
-                itemService.createItem(name, words, itemType, favorite, learnt, themeIds, language, chords, source,
-                        username));
+        Item item = itemService.createItem(
+                itemRequestDto.getName(),
+                itemRequestDto.getWords(),
+                itemRequestDto.getItemType(),
+                itemRequestDto.isFavorite(),
+                itemRequestDto.isLearnt(),
+                itemRequestDto.getThemeIds(),
+                itemRequestDto.getLanguage(),
+                itemRequestDto.getChords(),
+                itemRequestDto.getSource(),
+                username);
 
-        return new ResponseEntity<ItemDto>(newItemDto, HttpStatus.CREATED);
-
+        return new ResponseEntity<ItemDto>(new ItemDto(item), HttpStatus.CREATED);
     }
 
+    /**
+     * Endpoint to search the logged in user's items. Every filter field is optional.
+     *
+     * @param filterDto the filters to apply
+     * @return the matching items, least recently revised first. An empty list if none match
+     * @author Shidan Javaheri
+     */
     @PostMapping("/search")
     @PreAuthorize("hasAuthority('User')")
-    @Operation(summary = "The Search Endpoint for Items", description = "Endpoint to search and filter all of the items linked to an account")
-    @ApiResponse(responseCode = "201", description = "A list of Item Dtos matching the criteria of the filter")
+    @Operation(
+            summary = "The Search Endpoint for Items",
+            description = "Endpoint to search and filter all of the items linked to an account")
+    @ApiResponse(
+            responseCode = "200",
+            description = "A list of Item Dtos matching the criteria of the filter, which is empty if none match")
     public ResponseEntity<ArrayList<ItemDto>> filterItems(@RequestBody FilterDto filterDto) {
-        // unpack Dto if it is not null
         if (filterDto == null) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "The filter dto is null");
         }
-        // get attributes
+
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        String name = filterDto.getName();
-        String words = filterDto.getWords();
-        String themeName = filterDto.getThemeName();
-        ItemType itemType = filterDto.getItemType();
-        Boolean favorite = filterDto.getFavorite();
-        String language = filterDto.getLanguage();
 
-        // call service
-        ArrayList<Item> items = itemService.filterItems(name, itemType, themeName, words, favorite, language, username);
+        ArrayList<Item> items = itemService.filterItems(
+                filterDto.getName(),
+                filterDto.getItemType(),
+                filterDto.getThemeName(),
+                filterDto.getWords(),
+                filterDto.getFavorite(),
+                filterDto.getLanguage(),
+                username);
 
-        // create DTOs
         ArrayList<ItemDto> itemDtos = new ArrayList<ItemDto>();
         for (Item item : items) {
             itemDtos.add(new ItemDto(item));
         }
-        // return a response entity with the DTOs
         return new ResponseEntity<ArrayList<ItemDto>>(itemDtos, HttpStatus.OK);
-
     }
 
-    @PostMapping({ "/recommend" })
+    /**
+     * Endpoint to be recommended one of the logged in user's items to practice
+     *
+     * @param filterDto optional filters on theme, item type, favorite and language. The name and words are ignored
+     * @return one of the least recently revised items matching the filters
+     * @throws GlobalException 404 if no items match the filters
+     * @author Shidan Javaheri
+     */
+    @PostMapping({"/recommend"})
     @PreAuthorize("hasAuthority('User')")
     @Operation(summary = "Recommend an Item to Practice", description = "Endpoint to be recommended an item to practice")
     @ApiResponse(responseCode = "200", description = "Returns the single recommended Item")
-    public ResponseEntity<Item> recommendItem(@RequestBody FilterDto filterDto) {
-        // make sure DTO is not null
+    @ApiResponse(responseCode = "404", description = "No items match the filters")
+    public ResponseEntity<ItemDto> recommendItem(@RequestBody FilterDto filterDto) {
         if (filterDto == null) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "The filter dto is null");
         }
 
-        // get the username of the logged in user
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
 
-        // unpack Dto
-        String theme = filterDto.getThemeName();
-        ItemType itemType = filterDto.getItemType();
-        Boolean favorite = filterDto.getFavorite();
-        String language = filterDto.getLanguage();
+        Item item = itemService.recommendItem(
+                username,
+                filterDto.getThemeName(),
+                filterDto.getItemType(),
+                filterDto.getFavorite(),
+                filterDto.getLanguage());
 
-        // call service
-        Item item = itemService.recommendItem(username, theme, itemType, favorite, language);
-
-        // return a response entity with the item
-        return new ResponseEntity<Item>(item, HttpStatus.OK);
+        return new ResponseEntity<ItemDto>(new ItemDto(item), HttpStatus.OK);
     }
 
+    /**
+     * Endpoint to record that the logged in user practiced one of their items
+     *
+     * @param itemId the id of the item
+     * @return the updated item
+     * @throws GlobalException 404 if the item doesn't exist or belongs to another user
+     * @author Shidan Javaheri
+     */
     @PutMapping("/recommend")
     @PreAuthorize("hasAuthority('User')")
-    @Operation(summary="Confirm the Practice of an Item",description="Endpoint to indicate that an item has been revisited or practiced after being recommended")
+    @Operation(
+            summary = "Confirm the Practice of an Item",
+            description = "Endpoint to indicate that an item has been revisited or practiced after being recommended")
     @ApiResponse(responseCode = "200", description = "Returns the updated Item")
-    public ResponseEntity<Item> updateItem(@RequestParam String itemId) {
-        
-        // get the username of the logged in user
+    @ApiResponse(responseCode = "404", description = "The item doesn't exist or belongs to another user")
+    public ResponseEntity<ItemDto> practiceItem(@RequestParam String itemId) {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
 
-        // call service
         Item item = itemService.practiceItem(itemId, username);
 
-        // return a response entity with the item
-        return new ResponseEntity<Item>(item, HttpStatus.OK);
+        return new ResponseEntity<ItemDto>(new ItemDto(item), HttpStatus.OK);
     }
 }

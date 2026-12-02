@@ -87,14 +87,14 @@ public class SimpleRepositoryTests {
     public void testPersistAndLoadTheme() {
 
         // create the server account for the theme
-        Account serverAccount =  databaseUtil.createAndSaveAccount("Server", "Local", "server@local.com",
-                "ka;sp3ru3134i5230;sldjfkpq093481u345klj093845askdjfp");
+        Account serverAccount =
+                databaseUtil.createAndSaveAccount("Server", "Local", Account.SYSTEM_USERNAME, "Password01");
 
         // create and save a theme with all of its properties
         Theme theme = databaseUtil.createAndSaveTheme("Joy", serverAccount);
 
         // load the theme
-        Theme loadedTheme = themeRepository.findThemeByNameAndAccountUsername("Joy", "server@local.com");
+        Theme loadedTheme = themeRepository.findThemeByNameAndAccountUsername("Joy", Account.SYSTEM_USERNAME);
 
         // assert that the loaded theme is the same as the saved theme
         assertNotNull(loadedTheme.getId(), "The loaded theme should have an id");
