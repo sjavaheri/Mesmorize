@@ -2,13 +2,14 @@ package ca.montreal.mesmorize.controller;
 
 import ca.montreal.mesmorize.configuration.Authority;
 import ca.montreal.mesmorize.dao.SourceRepository;
-import ca.montreal.mesmorize.dto.ItemDto;
+import ca.montreal.mesmorize.dto.FilterDto;
 import ca.montreal.mesmorize.exception.GlobalException;
 import ca.montreal.mesmorize.model.Account;
 import ca.montreal.mesmorize.model.Item;
 import ca.montreal.mesmorize.model.Source;
 import ca.montreal.mesmorize.model.Item.ItemType;
 import ca.montreal.mesmorize.util.DatabaseUtil;
+import io.swagger.v3.oas.annotations.Hidden;
 
 import java.sql.Date;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class DemoController {
    * @throws GlobalException with http status 418 and message "You are a teapot",
    *                         for demo purposes
    */
+  @Hidden
   @GetMapping
   @PreAuthorize("hasAuthority('User')")
   public String test() throws GlobalException {
@@ -66,9 +68,10 @@ public class DemoController {
    * @return the dto of choice
    * @author Shidan Javaheri
    */
+  @Hidden
   @PostMapping
   @PreAuthorize("hasAuthority('User')")
-  public ResponseEntity<ItemDto> showDto() {
+  public ResponseEntity<FilterDto> showDto() {
 
     Source source = new Source();
     
@@ -82,8 +85,8 @@ public class DemoController {
     Account validAccount = new Account("Test1", "Lastname", "test1@gmail.com", "a Cool password1", Authority.User);
     Item item = new Item("Hello", "It's Me", Date.from(Instant.now()), Date.from(Instant.now()), ItemType.Prayer, false,
         true,
-        validAccount, null, null, source);
+        validAccount, null, null, "English", "C F Am G", 0, source);
 
-    return new ResponseEntity<ItemDto>(new ItemDto(item), HttpStatus.OK);
+    return new ResponseEntity<FilterDto>(new FilterDto(), HttpStatus.OK);
   }
 }

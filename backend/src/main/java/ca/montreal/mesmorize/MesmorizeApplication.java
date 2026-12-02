@@ -11,8 +11,11 @@ import ca.montreal.mesmorize.dao.AccountRepository;
 import ca.montreal.mesmorize.dao.ThemeRepository;
 import ca.montreal.mesmorize.model.Account;
 import ca.montreal.mesmorize.util.DatabaseUtil;
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.info.Info;
 
 @SpringBootApplication
+@OpenAPIDefinition(info = @Info(title = "Mesmorize API", version = "v1"))
 public class MesmorizeApplication {
 
 	public static void main(String[] args) {
@@ -98,8 +101,9 @@ public class MesmorizeApplication {
 			}
 
 			// Unity
-			if (themeRepository.findThemeByNameAndAccountUsername("Unity", "server@local.com") == null) {
-				databaseUtil.createAndSaveTheme("Unity", serverAccount);
+			if (themeRepository.findThemeByNameAndAccountUsername("Unity", "shidan.javaheri@mail.mcgill.ca") == null) {
+				Account account = accountRepository.findAccountByUsername("shidan.javaheri@mail.mcgill.ca");
+				databaseUtil.createAndSaveTheme("Unity", account);
 			}
 
 			// Should we include the Units of Each Book? 
