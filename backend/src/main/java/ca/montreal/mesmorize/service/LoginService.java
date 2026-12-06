@@ -13,8 +13,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
 /**
- * Service to allow a user to login to the application
- * Generates a JWT token for the user
+ * Generates JWTs for clients that authenticate with a bearer token instead of a session, such as a future native app.
+ * Browsers log in with a session (see {@link ca.montreal.mesmorize.configuration.SecurityConfiguration}), so no
+ * endpoint issues tokens yet.
  */
 @Service
 public class LoginService {
@@ -25,8 +26,7 @@ public class LoginService {
     /**
      * Method to generate the JWT for the user if they are authenticated
      * 
-     * @param authentication - the authentication object for the user, retrieved by
-     *                       the LoginController
+     * @param authentication - the authentication object for the user
      * @return the JWT token for the user
      * @author Shidan Javaheri
      */

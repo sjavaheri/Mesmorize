@@ -29,7 +29,7 @@ The repo has three parts:
 
 ### Backend (run from `backend/`)
 
-Requires JDK 25 and a Docker runtime. Postgres runs from `backend/compose.yaml` (database `mesmorize`, user `postgres` / password `password`, port 5432, matching CI). First copy the config, which is gitignored:
+Requires JDK 25 and a Docker runtime. Postgres runs from `backend/compose.yaml` (database `mesmorize`, user `postgres` / password `password`, port 5432 on `127.0.0.1` only, matching CI). First copy the config, which is gitignored:
 
 ```bash
 cp src/main/resources/application.properties.example src/main/resources/application.properties
@@ -65,9 +65,9 @@ To run against your own Postgres instead, set `spring.docker.compose.enabled=fal
 ./gradlew build
 ```
 
-Swagger UI is at `http://localhost:8080/swagger-ui.html` (only `/api/**` paths are documented). Use the "Authorize" button with a token from `POST /api/login`.
+Swagger UI is at `http://localhost:8080/swagger-ui.html` (only `/api/**` paths are documented). To log in there, call `GET /api/auth/csrf`, then `POST /api/auth/login`: Swagger UI sends the session cookie and the CSRF header by itself.
 
-The only Gradle wrapper is in `backend/`. From the repo root, run `./backend/gradlew test`: Gradle picks up the root `settings.gradle` (which includes `:backend`) and the root `build.gradle` (a Heroku-style `stage` task). This is what CI does. CI (`.github/workflows/main.yml`) runs `test` then `build` against a Postgres service container on pushes/PRs to `main` and `dev`.
+The only Gradle wrapper is in `backend/`. From the repo root, run `./backend/gradlew test`: Gradle picks up the root `settings.gradle` (which includes `:backend`) and the root `build.gradle` (a Heroku-style `stage` task). This is what CI does. CI (`.github/workflows/main.yml`) runs `test` then `build` against a Postgres service container on pushes/PRs to `main` and `dev`, with a read-only GitHub token. Dependabot (`.github/dependabot.yml`) opens weekly PRs for Gradle and GitHub Actions updates.
 
 Only the `service/` tests run without a database (`./gradlew test --tests 'ca.montreal.mesmorize.service.*'`). Test order is randomized at both method and class level (configured in `backend/build.gradle`), so tests must not depend on each other.
 
@@ -99,21 +99,29 @@ Package root: `ca.montreal.mesmorize`. Layering is `controller` â†’ `service` â†
 
 **Default themes**: themes owned by the system account (`Account.SYSTEM_USERNAME`, `server@local.com`) are "default" themes visible to every user. Use the constant, not the literal. An item can only use the user's own themes and the default themes.
 
-**Bootstrap data**: `configuration/DataSeeder` (every profile) creates the system account and the default themes, and resets the system account's password at each startup to `mesmorize.system-account.password` or, if that is blank, a random one. `configuration/DevDataSeeder` (`dev` profile only) creates `dev@local.com` with `mesmorize.dev-account.password` and its "Unity" theme. The example config turns on the `dev` profile. Never commit real credentials.
+**Bootstrap data**: `configuration/DataSeeder` (every profile) creates the system account and the default themes, and resets the system account's password at each startup to `mesmorize.system-account.password` or, if that is blank, a random one. `configuration/DevDataSeeder` (`dev` profile only) creates `dev@local.com` with `mesmorize.dev-account.password` and its "Unity" theme. Only `./gradlew bootRun` turns on the `dev` profile (in `build.gradle`); tests and the packaged jar never do. Never commit real credentials.
 
 **Recommendation**: `ItemService.recommendItem` filters the user's items, sorts by `dateLastRevised`, takes a pool of the oldest items (pool size grows with the item count), and picks one at random. `practiceItem` (`PUT /api/item/recommend`) bumps `dateLastRevised` and `secretTimesPracticed`.
 
-**Auth flow** (`configuration/SecurityConfiguration`, Spring Security lambda DSL):
-1. Every endpoint requires authentication except Swagger UI / `/v3/api-docs` and signup (`POST /api/account`).
-2. Client `POST /api/login` with HTTP Basic credentials. `AccountService` (the `UserDetailsService`) loads the `Account`, wrapped in `model/SecurityUser`. `GET /api/login` verifies a token and returns the account.
-3. `LoginService` issues a JWT (7-day expiry) whose `sub` is the username and whose `grantedAuthorities` claim lists the account's `Authority` values (`Admin`, `User`, `Server`).
-4. Later requests send `Authorization: Bearer <jwt>`. `AuthenticationConverter` maps the `grantedAuthorities` claim back to Spring authorities.
-5. Endpoints declare `@PreAuthorize("hasAuthority('User')")` etc. (authorities, not roles: no `ROLE_` prefix). `@EnableMethodSecurity` enforces them.
-6. Controllers get the current user via `SecurityContextHolder.getContext().getAuthentication().getName()` rather than taking a username parameter.
+**Auth flow** (`configuration/SecurityConfiguration`, Spring Security lambda DSL). Browsers log in with a server-side session; the API also still accepts JWTs, but no endpoint issues them yet. There are two filter chains:
+1. **Session chain** (every request without a bearer token, which is how the web app works):
+   - `GET /api/auth/csrf` sets the `XSRF-TOKEN` cookie (`csrf.spa()`). Every POST/PUT/DELETE, login included, must send its value in the `X-XSRF-TOKEN` header, or it gets a 403.
+   - `POST /api/auth/login` takes the form fields `username` and `password` (Spring Security `formLogin`, not a controller). It answers 204, sets a new session cookie and a new CSRF cookie, or 401 for any wrong username or password. Usernames are emails, stored and looked up in lowercase (`AccountService.normalizeUsername`). `AccountService` (the `UserDetailsService`) loads the `Account` as a `model/SecurityUser`, which keeps only the username, password hash and authorities, and drops the hash after login.
+   - The session is stored in Postgres by Spring Session JDBC (tables from `src/main/resources/session/schema-postgresql.sql`, created at startup). The `SESSION` cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, and lasts `spring.session.timeout` (30 days in the example config, so the web app can work offline).
+   - `GET /api/auth/me` returns the logged-in account. `POST /api/auth/logout` deletes the session (204), and over HTTPS sends `Clear-Site-Data` so the browser deletes its cookies, cache and storage.
+   - There is no HTTP Basic. A request that needs a login gets a 401, never a redirect.
+2. **Bearer chain** (requests with `Authorization: Bearer <jwt>`): stateless, no CSRF. `LoginService.generateToken` can issue a JWT (7-day expiry) whose `sub` is the username and whose `grantedAuthorities` claim lists the account's `Authority` values (`Admin`, `User`, `Server`). `AuthenticationConverter` maps that claim back to Spring authorities. Kept for future non-browser clients.
+3. In both chains every endpoint requires authentication except Swagger UI / `/v3/api-docs`, signup (`POST /api/account`), `GET /api/auth/csrf` and `/error` (which must stay public, or every error becomes a 401). The rest of `/api/**` also requires the `User` authority at URL level, as a safety net.
+4. Endpoints still declare `@PreAuthorize("hasAuthority('User')")` etc. (authorities, not roles: no `ROLE_` prefix). `@EnableMethodSecurity` enforces them.
+5. Controllers get the current user via `SecurityContextHolder.getContext().getAuthentication().getName()` rather than taking a username parameter.
+6. `configuration/AuthenticationEventLogger` logs every login success and failure, never the password.
+7. **Rate limits** (`configuration/AuthRateLimiter`, enforced by `AuthRateLimitFilter` in both chains): 10 failed logins per username or 30 per IP address in 15 minutes, and 10 signup attempts per IP address per hour. Blocked requests get 429 with `Retry-After` in seconds. A successful login resets the username's count. Counts live in memory (`AttemptLimit`, Caffeine), so they reset on restart and aren't shared between instances.
+8. **Passwords** are hashed with Argon2id (OWASP settings, `{argon2}` prefix) through a `DelegatingPasswordEncoder`. Older unprefixed bcrypt hashes still match, and are rehashed with Argon2id at the next login through `AccountService.updatePassword` (`UserDetailsPasswordService`).
+9. **New passwords** follow `service/PasswordPolicy` (NIST SP 800-63B): 15 to 128 characters of any kind, not the username, and not in a known breach (Have I Been Pwned range API; fails open if unreachable). It applies at signup only, never at login. Don't register a `CompromisedPasswordChecker` bean: Spring Security would then also check every login and lock out existing accounts. `mesmorize.breached-password-check.enabled=false` turns the API call off.
 
-The RSA key pair comes from `mesmorize.jwt.public-key` / `mesmorize.jwt.private-key` (env `MESMORIZE_JWT_PUBLIC_KEY` / `MESMORIZE_JWT_PRIVATE_KEY`: PEM text or a `file:` location, private key in PKCS#8). If neither is set, a pair is generated at startup with a warning, and every restart invalidates all issued tokens. CORS allows `localhost:3000` and `localhost:8080`.
+The JWT RSA key pair comes from `mesmorize.jwt.public-key` / `mesmorize.jwt.private-key` (env `MESMORIZE_JWT_PUBLIC_KEY` / `MESMORIZE_JWT_PRIVATE_KEY`: PEM text or a `file:` location, private key in PKCS#8). If neither is set, a pair is generated at startup with a warning, and every restart invalidates all issued tokens. CORS allows `localhost:3000` and `localhost:8080`, with cookies.
 
-`DemoController` (`/demo`, hidden from Swagger) is a teaching example of these auth patterns, not a real feature.
+`DemoController` (`/demo`, hidden from Swagger) is a teaching example of these auth patterns, not a real feature. It only exists with the `dev` profile, so `SecurityConfigurationTests` runs with `@ActiveProfiles("dev")`.
 
 **Error handling**: throw `GlobalException(HttpStatus, message)` from services/controllers; `GlobalExceptionHandler` turns it into a response with that status and the message as the body. Services do input validation and throw `BAD_REQUEST` this way.
 
@@ -124,7 +132,8 @@ The RSA key pair comes from `mesmorize.jwt.public-key` / `mesmorize.jwt.private-
 
 ## Backend testing conventions
 
-- **Service tests** (`src/test/.../service/Test*Service.java`): pure unit tests with `@ExtendWith(MockitoExtension.class)`, `@InjectMocks` for the service and `@Mock` for repositories and `DatabaseUtil`. No database needed.
+- **Service tests** (`src/test/.../service/Test*Service.java`): pure unit tests with `@ExtendWith(MockitoExtension.class)`, `@InjectMocks` for the service and `@Mock` for repositories and `DatabaseUtil`. No database needed. `TestAccountService` uses a `@Spy` real `PasswordPolicy` with a breach checker that finds nothing.
+- **Breach check in tests**: `build.gradle` sets `mesmorize.breached-password-check.enabled=false` for `./gradlew test`, so tests never call the Have I Been Pwned API. Tests run from an IDE may call it, so use test passwords that aren't in a breach.
 - **Repository tests** (`src/test/.../dao/*RepositoryTests.java`): `@SpringBootTest` against the real Postgres DB (the compose database locally, a `postgres:19-alpine` service container in CI). They call `databaseUtil.clearDatabase()` in `@BeforeAll` and `@AfterEach`.
-- **Controller tests** (`src/test/.../controller/*ControllerTests.java`): `@SpringBootTest` + `@AutoConfigureMockMvc` (from `org.springframework.boot.webmvc.test.autoconfigure`), through the real security chain. Authenticate with spring-security-test's `jwt().jwt(j -> j.subject(username)).authorities(new SimpleGrantedAuthority("User"))`. They clear the database before and after each test.
+- **Controller tests** (`src/test/.../controller/*ControllerTests.java`): `@SpringBootTest` + `@AutoConfigureMockMvc` (from `org.springframework.boot.webmvc.test.autoconfigure`), through the real security chain. Log in with spring-security-test's `user(username).authorities(new SimpleGrantedAuthority("User"))`, and send a CSRF token on POST/PUT/DELETE with `CsrfTestUtil.csrfToken()` (test `util/`). Never use spring-security-test's `csrf()`: it swaps the CSRF token repository for every later test in the same context. For bearer-token requests, send a real token from `LoginService.generateToken`. They clear the database before and after each test. Tests that log in through `POST /api/auth/login` or sign up call `authRateLimiter.clear()` in `@BeforeEach`, since every MockMvc request comes from the same address.
 - **Schema changes**: `ddl-auto=update` never alters an existing foreign key or column, so a change to `@OnDelete` or a constraint only reaches fresh databases. Fix a local database by hand (or recreate it with `docker compose down -v`) until Flyway is added.

@@ -34,17 +34,23 @@ public class AccountController {
      *
      * @param accountDto the new account's username, password, first name and last name
      * @return a response entity with HTTP status created and the account dto, without the password
-     * @throws GlobalException 400 if a field is missing or invalid, 409 if the username is taken
+     * @throws GlobalException 400 if a field is missing or invalid, 409 if the username is taken. Too many signups
+     *     from one address get a 429 from {@link ca.montreal.mesmorize.configuration.AuthRateLimitFilter}
      * @author Apated from ECSE 428 Group Project, credit Siger Ma
      */
     @PostMapping
     @Operation(
             summary = "Create an Account",
             description = "Public endpoint to sign up for an account with User Authority. For now, Admin accounts "
-                    + "cannot be created from the frontend. Leave the id field empty")
+                    + "cannot be created from the frontend. Leave the id field empty. The username (an email address) "
+                    + "is stored in lowercase. The password needs 15 to 128 characters, of any kind, and must not "
+                    + "appear in a known data breach")
     @ApiResponse(responseCode = "201", description = "Returns the account DTO, without the password")
     @ApiResponse(responseCode = "400", description = "A field is missing or invalid")
     @ApiResponse(responseCode = "409", description = "An account with this username already exists")
+    @ApiResponse(
+            responseCode = "429",
+            description = "Too many signups from this address. The Retry-After header says how many seconds to wait")
     public ResponseEntity<AccountDto> createAccount(@RequestBody AccountDto accountDto) {
         if (accountDto == null) {
             throw new GlobalException(HttpStatus.BAD_REQUEST, "The account dto is null");

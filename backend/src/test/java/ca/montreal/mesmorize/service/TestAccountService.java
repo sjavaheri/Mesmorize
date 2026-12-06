@@ -13,14 +13,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.password.CompromisedPasswordDecision;
+import org.springframework.security.core.userdetails.UserDetails;
 
 import ca.montreal.mesmorize.configuration.Authority;
 import ca.montreal.mesmorize.dao.AccountRepository;
 import ca.montreal.mesmorize.exception.GlobalException;
 import ca.montreal.mesmorize.model.Account;
+import ca.montreal.mesmorize.model.SecurityUser;
 import ca.montreal.mesmorize.util.DatabaseUtil;
 
 /**
@@ -37,6 +41,10 @@ public class TestAccountService {
 
     @Mock
     private DatabaseUtil databaseUtil;
+
+    // the real rules, with a breach check that never finds a password, so no test calls the API
+    @Spy
+    private PasswordPolicy passwordPolicy = new PasswordPolicy(password -> new CompromisedPasswordDecision(false));
 
     @InjectMocks
     private AccountService accountService;
@@ -89,11 +97,11 @@ public class TestAccountService {
     public void createAccountInvalidPassword(){
 
         GlobalException exception = assertThrows(GlobalException.class, () ->
-        accountService.createAccount("Test1", "Lastname", "test1@gmail.com", "a lame password"));
+        accountService.createAccount("Test1", "Lastname", "test1@gmail.com", "Sh0rt&Strong!"));
 
         // assertions
         assertEquals(exception.getStatus(), HttpStatus.BAD_REQUEST);
-        assertEquals(exception.getMessage(), "Please enter a valid password. Passwords must be at least 8 characters long and contain at least one number, one lowercase character and one uppercase character");
+        assertEquals(exception.getMessage(), "Please enter a longer password. Passwords must be at least 15 characters long. A few unrelated words make a password that is long and easy to remember");
 
         // validation fails before the repository is used
         verifyNoInteractions(accountRepository, databaseUtil);
@@ -117,5 +125,71 @@ public class TestAccountService {
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         assertEquals(exception.getMessage(), "An account with this username already exists");
   
+    }
+
+    @Test
+    public void createAccountFailsWhenNameIsTooLong() {
+        GlobalException exception = assertThrows(GlobalException.class, () -> accountService.createAccount(
+                "a".repeat(101), "Lastname", "test1@gmail.com", "a Cool password1"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        verifyNoInteractions(accountRepository, databaseUtil);
+    }
+
+    @Test
+    public void createAccountStoresTheUsernameInLowercase() {
+        when(accountRepository.findAccountByUsername("test1@gmail.com")).thenReturn(null);
+        when(databaseUtil.createAndSaveAccount("Test1", "Lastname", "test1@gmail.com", "a Cool password1"))
+                .thenReturn(validAccount);
+
+        accountService.createAccount("Test1", "Lastname", "  Test1@GMail.com ", "a Cool password1");
+
+        verify(databaseUtil).createAndSaveAccount("Test1", "Lastname", "test1@gmail.com", "a Cool password1");
+    }
+
+    @Test
+    public void createAccountChecksThePasswordAgainstTheUsername() {
+        GlobalException exception = assertThrows(GlobalException.class, () -> accountService.createAccount(
+                "Test1", "Lastname", "test1@gmail.com", "Test1@gmail.com"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        verifyNoInteractions(accountRepository, databaseUtil);
+    }
+
+    @Test
+    public void loadUserByUsernameIgnoresCase() {
+        when(accountRepository.findAccountByUsername("test1@gmail.com")).thenReturn(validAccount);
+
+        UserDetails user = accountService.loadUserByUsername("TEST1@gmail.com");
+
+        assertEquals("test1@gmail.com", user.getUsername());
+    }
+
+    @Test
+    public void updatePasswordSavesTheNewHash() {
+        when(accountRepository.findAccountByUsername("test1@gmail.com")).thenReturn(validAccount);
+        when(accountRepository.save(validAccount)).thenReturn(validAccount);
+
+        UserDetails user = accountService.updatePassword(new SecurityUser(validAccount), "{argon2}new-hash");
+
+        assertEquals("{argon2}new-hash", validAccount.getPassword());
+        assertEquals("{argon2}new-hash", user.getPassword());
+    }
+
+    @Test
+    public void getAccountReturnsTheAccount() {
+        when(accountRepository.findAccountByUsername("test1@gmail.com")).thenReturn(validAccount);
+
+        assertEquals(validAccount, accountService.getAccount("test1@gmail.com"));
+    }
+
+    @Test
+    public void getAccountFailsWhenTheAccountDoesNotExist() {
+        when(accountRepository.findAccountByUsername("gone@gmail.com")).thenReturn(null);
+
+        GlobalException exception =
+                assertThrows(GlobalException.class, () -> accountService.getAccount("gone@gmail.com"));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     }
 }

@@ -1,10 +1,11 @@
 package ca.montreal.mesmorize.controller;
 
+import static ca.montreal.mesmorize.util.CsrfTestUtil.csrfToken;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -27,8 +28,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * Tests for the Item API, through the whole stack against the database
@@ -64,9 +65,10 @@ public class ItemControllerTests {
         databaseUtil.clearDatabase();
     }
 
-    /** A token for the given user with the User authority, as issued by POST /api/login */
-    private static JwtRequestPostProcessor userToken(String username) {
-        return jwt().jwt(jwt -> jwt.subject(username)).authorities(new SimpleGrantedAuthority("User"));
+    /** Logged in as the given user with the User authority, and sending a CSRF token, like a browser */
+    private static RequestPostProcessor loggedIn(String username) {
+        return request -> csrfToken().postProcessRequest(
+                user(username).authorities(new SimpleGrantedAuthority("User")).postProcessRequest(request));
     }
 
     private Item saveItem(Account account, String name) {
@@ -80,7 +82,7 @@ public class ItemControllerTests {
         Item item = saveItem(owner, "Morning Prayer");
 
         mockMvc.perform(post("/api/item/recommend")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isOk())
@@ -94,7 +96,7 @@ public class ItemControllerTests {
     @Test
     public void recommendWithNoItemsIsNotFound() throws Exception {
         mockMvc.perform(post("/api/item/recommend")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isNotFound());
@@ -104,7 +106,7 @@ public class ItemControllerTests {
     public void practiceReturnsTheUpdatedItemAsADto() throws Exception {
         Item item = saveItem(owner, "Morning Prayer");
 
-        mockMvc.perform(put("/api/item/recommend").with(userToken(OWNER)).param("itemId", item.getId()))
+        mockMvc.perform(put("/api/item/recommend").with(loggedIn(OWNER)).param("itemId", item.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(item.getId()))
                 .andExpect(jsonPath("$.secretTimesPracticed").value(1))
@@ -116,14 +118,14 @@ public class ItemControllerTests {
     public void practicingAnotherUsersItemIsNotFound() throws Exception {
         Item item = saveItem(otherUser, "Their Prayer");
 
-        mockMvc.perform(put("/api/item/recommend").with(userToken(OWNER)).param("itemId", item.getId()))
+        mockMvc.perform(put("/api/item/recommend").with(loggedIn(OWNER)).param("itemId", item.getId()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     public void searchWithNoMatchesReturnsAnEmptyList() throws Exception {
         mockMvc.perform(post("/api/item/search")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"Nothing\"}"))
                 .andExpect(status().isOk())
@@ -139,7 +141,7 @@ public class ItemControllerTests {
                 """;
 
         mockMvc.perform(post("/api/item")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -155,7 +157,7 @@ public class ItemControllerTests {
                 """;
 
         mockMvc.perform(post("/api/item")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -173,7 +175,7 @@ public class ItemControllerTests {
                 """.formatted(defaultTheme.getId());
 
         mockMvc.perform(post("/api/item")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -189,7 +191,7 @@ public class ItemControllerTests {
                 """.formatted(theirTheme.getId());
 
         mockMvc.perform(post("/api/item")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isNotFound());
@@ -203,7 +205,7 @@ public class ItemControllerTests {
                 """;
 
         mockMvc.perform(post("/api/item")
-                        .with(userToken(OWNER))
+                        .with(loggedIn(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())

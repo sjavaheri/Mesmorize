@@ -10,7 +10,8 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
     ports:
-      - "5432:5432"
+      # only this computer can connect, not others on the same network
+      - "127.0.0.1:5432:5432"
     volumes:
       # Postgres 18+ keeps its data in a versioned folder under /var/lib/postgresql
       - postgres-data:/var/lib/postgresql

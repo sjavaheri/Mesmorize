@@ -22,7 +22,14 @@ dependencies {
 	// for spring-boot
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
+	implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+
+	// for hashing passwords with Argon2 (Spring Security uses BouncyCastle's implementation)
+	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+
+	// for the in-memory counters that limit login and signup attempts
+	implementation 'com.github.ben-manes.caffeine:caffeine'
 
 	// for spring-doc
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
@@ -40,8 +47,16 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Local runs use the dev profile, which seeds a dev account. Tests and the packaged jar don't.
+// Set SPRING_PROFILES_ACTIVE to run with other profiles.
+tasks.named('bootRun') {
+	systemProperty 'spring.profiles.active', System.getenv('SPRING_PROFILES_ACTIVE') ?: 'dev'
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
+	// Tests don't call the Have I Been Pwned API at signup. PasswordPolicyTests covers the check
+	systemProperty 'mesmorize.breached-password-check.enabled', 'false'
 	systemProperties([
 			// Random in method level
 			'junit.jupiter.testmethod.order.default': 'org.junit.jupiter.api.MethodOrderer$Random',

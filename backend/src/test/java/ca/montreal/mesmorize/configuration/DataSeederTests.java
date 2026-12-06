@@ -3,6 +3,7 @@ package ca.montreal.mesmorize.configuration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ca.montreal.mesmorize.dao.AccountRepository;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
@@ -38,6 +40,9 @@ public class DataSeederTests {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @BeforeEach
     public void seed() {
@@ -81,5 +86,10 @@ public class DataSeederTests {
         Account system = accountRepository.findAccountByUsername(Account.SYSTEM_USERNAME);
         assertFalse(passwordEncoder.matches(SYSTEM_PASSWORD, system.getPassword()));
         assertFalse(passwordEncoder.matches("", system.getPassword()));
+    }
+
+    @Test
+    public void devSeederIsOffWithoutTheDevProfile() {
+        assertNull(applicationContext.getBeanProvider(DevDataSeeder.class).getIfAvailable());
     }
 }

@@ -10,6 +10,10 @@ on:
       - main
       - dev
 
+# The job only reads the code, so its GitHub token can't change the repository
+permissions:
+  contents: read
+
 jobs:
   container-job:
     runs-on: ubuntu-latest

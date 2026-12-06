@@ -13,9 +13,17 @@ spring.datasource.password=password
 spring.docker.compose.enabled=true
 spring.docker.compose.lifecycle-management=start-only
 
-# Profiles: "dev" seeds a local account (dev@local.com) with the password below.
-# Remove the dev profile and the dev password outside local development.
-spring.profiles.active=dev
+# Login sessions are stored in Postgres (Spring Session JDBC). Its tables are created at startup;
+# later startups skip them because they already exist.
+spring.session.jdbc.initialize-schema=always
+spring.session.jdbc.schema=classpath:session/schema-postgresql.sql
+# How long a login lasts. The session cookie expires this long after logging in, and the server
+# ends a session that goes unused for this long. Long enough to keep using the app offline.
+spring.session.timeout=30d
+
+# `./gradlew bootRun` turns on the "dev" profile (see build.gradle), which seeds a local
+# account dev@local.com with the password below. Tests and the packaged jar don't use the
+# dev profile, so this password is ignored there.
 mesmorize.dev-account.password=Password01
 
 # The system account (server@local.com) owns the default themes. Leave its password
@@ -23,10 +31,16 @@ mesmorize.dev-account.password=Password01
 # Or set the MESMORIZE_SYSTEM_ACCOUNT_PASSWORD environment variable.
 mesmorize.system-account.password=
 
-# RSA keys that sign login tokens. Without them a new key pair is generated at every
-# startup, which logs everyone out on restart. Fine for local development; in other
-# environments set MESMORIZE_JWT_PUBLIC_KEY and MESMORIZE_JWT_PRIVATE_KEY to the PEM
-# keys, or to their locations (file:/path/to/private.pem). To make a key pair:
+# At signup, passwords are checked against known data breaches with the Have I Been Pwned API.
+# Only the first 5 characters of the password's SHA-1 hash are sent. If the API can't be reached,
+# the password is accepted. Set to false to never call the API.
+mesmorize.breached-password-check.enabled=true
+
+# RSA keys that sign and check JWTs (Authorization: Bearer). Browsers log in with sessions and
+# no endpoint issues tokens yet, but the API still accepts them. Without these keys a new key
+# pair is generated at every startup, which invalidates every token on restart. Fine for local
+# development; in other environments set MESMORIZE_JWT_PUBLIC_KEY and MESMORIZE_JWT_PRIVATE_KEY
+# to the PEM keys, or to their locations (file:/path/to/private.pem). To make a key pair:
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
 #   openssl pkey -in jwt-private.pem -pubout -out jwt-public.pem
 # mesmorize.jwt.public-key=file:/path/to/jwt-public.pem
@@ -39,6 +53,9 @@ logging.level.org.springframework=DEBUG
 springdoc.packagesToScan=ca.montreal.mesmorize
 springdoc.pathsToMatch=/api/**
 springdoc.default-produces-media-type=application/json
-springdoc.show-login-endpoint=true
+# Login and logout are described in OpenAPIConfig instead (springdoc would describe a JSON body)
+springdoc.show-login-endpoint=false
 springdoc.pre-loading-enabled=true
 springdoc.show-oauth2-endpoints=true
+# Swagger UI reads the XSRF-TOKEN cookie and sends it in the X-XSRF-TOKEN header
+springdoc.swagger-ui.csrf.enabled=true

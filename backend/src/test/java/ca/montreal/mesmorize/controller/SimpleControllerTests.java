@@ -1,8 +1,9 @@
 package ca.montreal.mesmorize.controller;
 
+import static ca.montreal.mesmorize.util.CsrfTestUtil.csrfToken;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,8 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * Tests for the Theme endpoints, through the whole stack against the database
@@ -51,40 +52,42 @@ public class SimpleControllerTests {
         databaseUtil.clearDatabase();
     }
 
-    private static JwtRequestPostProcessor userToken() {
-        return jwt().jwt(jwt -> jwt.subject(USERNAME)).authorities(new SimpleGrantedAuthority("User"));
+    /** Logged in with the User authority, and sending a CSRF token, like a browser */
+    private static RequestPostProcessor loggedIn() {
+        return request -> csrfToken().postProcessRequest(
+                user(USERNAME).authorities(new SimpleGrantedAuthority("User")).postProcessRequest(request));
     }
 
     @Test
     public void getThemesWithoutANameReturnsOwnAndDefaultThemes() throws Exception {
-        mockMvc.perform(get("/api/theme").with(userToken()))
+        mockMvc.perform(get("/api/theme").with(loggedIn()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", containsInAnyOrder("Unity", "Joy")));
     }
 
     @Test
     public void getThemesFiltersDefaultThemesByName() throws Exception {
-        mockMvc.perform(get("/api/theme").with(userToken()).param("name", "un"))
+        mockMvc.perform(get("/api/theme").with(loggedIn()).param("name", "un"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", containsInAnyOrder("Unity")));
     }
 
     @Test
     public void getThemesWithNoMatchesReturnsAnEmptyList() throws Exception {
-        mockMvc.perform(get("/api/theme").with(userToken()).param("name", "Nothing"))
+        mockMvc.perform(get("/api/theme").with(loggedIn()).param("name", "Nothing"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
     public void createThemeWithADefaultThemesNameIsAConflict() throws Exception {
-        mockMvc.perform(post("/api/theme").with(userToken()).param("name", "Joy"))
+        mockMvc.perform(post("/api/theme").with(loggedIn()).param("name", "Joy"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     public void createThemeReturnsCreated() throws Exception {
-        mockMvc.perform(post("/api/theme").with(userToken()).param("name", "Patience"))
+        mockMvc.perform(post("/api/theme").with(loggedIn()).param("name", "Patience"))
                 .andExpect(status().isCreated());
     }
 }

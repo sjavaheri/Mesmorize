@@ -1,0 +1,26 @@
+# Opens pull requests when dependencies have updates, security fixes included.
+# Minor and patch updates are grouped into one pull request per ecosystem, to keep the noise down.
+# The legacy Angular frontend is left out: it will be replaced rather than upgraded.
+version: 2
+updates:
+  # backend/build.gradle and the Gradle wrapper, through the root settings.gradle
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      gradle-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # the actions used in .github/workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
